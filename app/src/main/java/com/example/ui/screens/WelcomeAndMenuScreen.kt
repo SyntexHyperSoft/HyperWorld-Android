@@ -43,13 +43,13 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.TelegramUser
 import com.example.ui.components.HyperCyanGlassButton
 import com.example.ui.components.HyperGlassCard
 import com.example.ui.components.HyperGlowTitle
 import com.example.ui.components.HyperGoldGlowButton
+import com.example.ui.components.HyperGrayGlassButton
 import com.example.ui.components.HyperWorldParticlesBackground
 import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.NeonGold
@@ -59,21 +59,21 @@ import com.example.ui.theme.TextSecondary
 import kotlinx.coroutines.delay
 
 /**
- * Анимированный экран приветствия после входа или автологина:
- * "С возвращением, {имя}!" с плавным переходом в Mini App.
+ * Анимированный экран приветствия после привязки или автологина:
+ * "С возвращением, {name}!" с частицами и переходом в меню.
  */
 @Composable
 fun WelcomeScreen(
     user: TelegramUser,
-    onContinueToGame: () -> Unit,
+    onContinueToMenu: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var visible by remember { mutableStateOf(false) }
 
     LaunchedEffect(user.tgId) {
         visible = true
-        delay(1550L)
-        onContinueToGame()
+        delay(1450L)
+        onContinueToMenu()
     }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -100,7 +100,7 @@ fun WelcomeScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        UserAvatarBadge(avatarUrl = user.avatarUrl, sizeDp = 88)
+                        EmblemAvatarBadge(sizeDp = 88)
 
                         Spacer(modifier = Modifier.height(18.dp))
 
@@ -138,13 +138,17 @@ fun WelcomeScreen(
 }
 
 /**
- * Игровое меню профиля (открывается при нажатии «Назад» с первого экрана Mini App).
+ * Экран меню (после привязки, перед игрой):
+ * - "ИГРАТЬ" — локальный режим Mini App в WebView
+ * - "ИГРАТЬ С ОБЛАЧНЫМ ПРОГРЕССОМ" — переход в Telegram-бота @HyperWorldGame_Bot
+ * - "СМЕНИТЬ АККАУНТ" — очистка сессии и возврат на Экран 1.
  */
 @Composable
 fun GameMenuScreen(
     user: TelegramUser,
-    onLaunchMiniApp: () -> Unit,
-    onLogout: () -> Unit,
+    onPlayLocalMiniApp: () -> Unit,
+    onPlayCloudTelegram: () -> Unit,
+    onChangeAccount: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Box(modifier = modifier.fillMaxSize()) {
@@ -187,20 +191,21 @@ fun GameMenuScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        UserAvatarBadge(avatarUrl = user.avatarUrl, sizeDp = 80)
+                        EmblemAvatarBadge(sizeDp = 78)
 
                         Spacer(modifier = Modifier.height(14.dp))
 
                         Text(
                             text = user.name,
                             style = MaterialTheme.typography.titleLarge,
-                            color = NeonGold
+                            color = NeonGold,
+                            textAlign = TextAlign.Center
                         )
 
                         if (user.username.isNotEmpty()) {
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "@${user.username}",
+                                text = user.username,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = NeonCyan
                             )
@@ -215,20 +220,32 @@ fun GameMenuScreen(
 
                         Spacer(modifier = Modifier.height(24.dp))
 
+                        // Кнопка 1: ИГРАТЬ (Mini App в WebView)
                         HyperGoldGlowButton(
-                            text = stringResource(R.string.menu_launch_miniapp),
-                            onClick = onLaunchMiniApp,
+                            text = stringResource(R.string.menu_play_local),
+                            onClick = onPlayLocalMiniApp,
                             icon = Icons.Rounded.PlayArrow,
-                            testTag = "menu_launch_miniapp_button"
+                            testTag = "menu_play_local_button"
                         )
 
                         Spacer(modifier = Modifier.height(12.dp))
 
+                        // Кнопка 2: ИГРАТЬ С ОБЛАЧНЫМ ПРОГРЕССОМ (открывает бота в Telegram)
                         HyperCyanGlassButton(
-                            text = stringResource(R.string.menu_logout),
-                            onClick = onLogout,
+                            text = stringResource(R.string.menu_play_cloud),
+                            onClick = onPlayCloudTelegram,
+                            icon = TelegramPlaneIcon,
+                            testTag = "menu_play_cloud_button"
+                        )
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        // Кнопка смены аккаунта
+                        HyperGrayGlassButton(
+                            text = stringResource(R.string.menu_change_account),
+                            onClick = onChangeAccount,
                             icon = Icons.AutoMirrored.Rounded.Logout,
-                            testTag = "menu_logout_button"
+                            testTag = "menu_change_account_button"
                         )
                     }
                 }
@@ -245,10 +262,7 @@ fun GameMenuScreen(
 }
 
 @Composable
-private fun UserAvatarBadge(
-    avatarUrl: String,
-    sizeDp: Int
-) {
+private fun EmblemAvatarBadge(sizeDp: Int) {
     Box(
         modifier = Modifier
             .size(sizeDp.dp)
@@ -259,22 +273,11 @@ private fun UserAvatarBadge(
                 shape = CircleShape
             )
     ) {
-        if (avatarUrl.isNotBlank()) {
-            AsyncImage(
-                model = avatarUrl,
-                contentDescription = stringResource(R.string.cd_user_avatar),
-                placeholder = painterResource(id = R.drawable.ic_hyperworld_badge),
-                error = painterResource(id = R.drawable.ic_hyperworld_badge),
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-        } else {
-            Image(
-                painter = painterResource(id = R.drawable.ic_hyperworld_badge),
-                contentDescription = stringResource(R.string.cd_user_avatar),
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-        }
+        Image(
+            painter = painterResource(id = R.drawable.ic_hyperworld_badge),
+            contentDescription = stringResource(R.string.cd_user_avatar),
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
     }
 }

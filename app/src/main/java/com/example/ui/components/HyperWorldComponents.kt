@@ -273,3 +273,58 @@ fun HyperCyanGlassButton(
         }
     }
 }
+
+/**
+ * Сдержанная серая стеклянная кнопка для вспомогательных действий
+ * (например, повторного открытия Telegram или смены аккаунта).
+ */
+@Composable
+fun HyperGrayGlassButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    testTag: String = "gray_glass_button"
+) {
+    val shape = RoundedCornerShape(20.dp)
+    val grayBg = Color(0xCC1B2133)
+    val grayBorder = Color(0x668F9BB3)
+    val grayText = Color(0xFFD6DEEF)
+
+    Surface(
+        onClick = onClick,
+        shape = shape,
+        color = grayBg,
+        border = BorderStroke(1.dp, grayBorder),
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .testTag(testTag)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 12.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (icon != null) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = grayText,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = grayText,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+    }
+}
+

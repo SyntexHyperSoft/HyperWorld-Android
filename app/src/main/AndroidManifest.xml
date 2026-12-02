@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Единственное разрешение, необходимое для авторизации Telegram и работы Mini App -->
+    <!-- Единственное разрешение, необходимое для работы Mini App и перехода в Telegram -->
     <uses-permission android:name="android.permission.INTERNET" />
 
     <application
@@ -31,16 +31,6 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-
-            <!-- Deep-link для возврата в игру после авторизации через Telegram-бота -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data
-                    android:host="auth"
-                    android:scheme="hyperworld" />
             </intent-filter>
         </activity>
     </application>

@@ -6,20 +6,29 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 
 /**
- * Модель авторизованного пользователя Telegram.
+ * Модель привязанного пользователя Telegram.
+ * Поле username сохраняется как есть, без добавления символа @.
  */
 data class TelegramUser(
     val tgId: String,
     val name: String,
-    val username: String = "",
-    val avatarUrl: String = ""
+    val username: String = ""
 )
+
+/**
+ * Интерфейс хранилища сессии Telegram для удобного тестирования ViewModel.
+ */
+interface AuthStorage {
+    fun saveUser(user: TelegramUser)
+    fun getSavedUser(): TelegramUser?
+    fun clearUser()
+}
 
 /**
  * Репозиторий защищённого хранения данных сессии Telegram
  * с использованием EncryptedSharedPreferences (AES256-GCM / AES256-SIV).
  */
-class AuthPreferencesRepository(context: Context) {
+class AuthPreferencesRepository(context: Context) : AuthStorage {
 
     private val appContext = context.applicationContext
 
@@ -57,14 +66,13 @@ class AuthPreferencesRepository(context: Context) {
     }
 
     /**
-     * Сохраняет профиль Telegram-пользователя в зашифрованное хранилище.
+     * Сохраняет привязанный профиль Telegram-пользователя в зашифрованное хранилище.
      */
-    fun saveUser(user: TelegramUser) {
+    override fun saveUser(user: TelegramUser) {
         prefs.edit()
             .putString(KEY_TG_ID, user.tgId)
             .putString(KEY_TG_NAME, user.name)
             .putString(KEY_TG_USERNAME, user.username)
-            .putString(KEY_TG_AVATAR, user.avatarUrl)
             .putLong(KEY_AUTH_TIME, System.currentTimeMillis())
             .apply()
     }
@@ -72,7 +80,7 @@ class AuthPreferencesRepository(context: Context) {
     /**
      * Загружает сохранённый профиль пользователя для автологина при следующем запуске.
      */
-    fun getSavedUser(): TelegramUser? {
+    override fun getSavedUser(): TelegramUser? {
         val tgId = prefs.getString(KEY_TG_ID, null)?.trim()
         val name = prefs.getString(KEY_TG_NAME, null)?.trim()
         if (tgId.isNullOrEmpty() || name.isNullOrEmpty()) return null
@@ -80,31 +88,18 @@ class AuthPreferencesRepository(context: Context) {
         return TelegramUser(
             tgId = tgId,
             name = name,
-            username = prefs.getString(KEY_TG_USERNAME, "") ?: "",
-            avatarUrl = prefs.getString(KEY_TG_AVATAR, "") ?: ""
+            username = prefs.getString(KEY_TG_USERNAME, "") ?: ""
         )
     }
 
     /**
-     * Сохраняет последний использованный username бота для удобства повторного входа.
+     * Очищает сохранённую сессию при смене аккаунта.
      */
-    fun saveBotUsername(botUsername: String) {
-        prefs.edit().putString(KEY_BOT_USERNAME, botUsername.trim().removePrefix("@")).apply()
-    }
-
-    fun getBotUsername(): String {
-        return prefs.getString(KEY_BOT_USERNAME, DEFAULT_BOT_USERNAME) ?: DEFAULT_BOT_USERNAME
-    }
-
-    /**
-     * Очищает сохранённую сессию при выходе из аккаунта.
-     */
-    fun clearUser() {
+    override fun clearUser() {
         prefs.edit()
             .remove(KEY_TG_ID)
             .remove(KEY_TG_NAME)
             .remove(KEY_TG_USERNAME)
-            .remove(KEY_TG_AVATAR)
             .remove(KEY_AUTH_TIME)
             .apply()
     }
@@ -114,9 +109,6 @@ class AuthPreferencesRepository(context: Context) {
         private const val KEY_TG_ID = "tg_id"
         private const val KEY_TG_NAME = "tg_name"
         private const val KEY_TG_USERNAME = "tg_username"
-        private const val KEY_TG_AVATAR = "tg_avatar"
         private const val KEY_AUTH_TIME = "tg_auth_time"
-        private const val KEY_BOT_USERNAME = "tg_bot_username"
-        const val DEFAULT_BOT_USERNAME = "HyperWorldCardsBot"
     }
 }

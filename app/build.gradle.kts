@@ -16,8 +16,8 @@ android {
     applicationId = "hyperworld.syntaxhypersoft.game"
     minSdk = 24
     targetSdk = 34
-    versionCode = 30
-    versionName = "1.0.30-Small"
+    versionCode = 31
+    versionName = "1.0.31-Link"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -107,7 +107,7 @@ dependencies {
   // implementation(libs.androidx.room.ktx)
   // implementation(libs.androidx.room.runtime)
   implementation(libs.androidx.security.crypto)
-  implementation(libs.coil.compose)
+  // implementation(libs.coil.compose)
   // implementation(libs.converter.moshi)
   // implementation(libs.firebase.ai)
   // Uncomment to use Firestore:

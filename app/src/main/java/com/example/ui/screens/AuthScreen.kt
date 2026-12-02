@@ -60,12 +60,11 @@ import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextSecondary
 
 /**
- * Экран 1 — Полноэкранная авторизация в стиле HYPER WORLD
- * с анимированными золотыми и циановыми частицами на Canvas.
+ * Экран 1 — Авторизация в стиле HYPER WORLD с единственной кнопкой «ПРИВЯЗАТЬ АККАУНТ».
  */
 @Composable
 fun AuthScreen(
-    onTelegramLoginClick: () -> Unit,
+    onLinkAccountClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var visible by remember { mutableStateOf(false) }
@@ -91,7 +90,6 @@ fun AuthScreen(
             ) {
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // Центральный блок: эмблема, логотип и кнопка входа через Telegram
                 AnimatedVisibility(
                     visible = visible,
                     enter = fadeIn(animationSpec = spring(stiffness = Spring.StiffnessLow)) +
@@ -154,7 +152,7 @@ fun AuthScreen(
 
                         Spacer(modifier = Modifier.height(36.dp))
 
-                        // Стеклянная карточка авторизации — без входа через Telegram в игру нельзя
+                        // Стеклянная карточка с единственной кнопкой привязки аккаунта
                         HyperGlassCard(
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -163,18 +161,18 @@ fun AuthScreen(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 HyperGoldGlowButton(
-                                    text = stringResource(R.string.btn_login_telegram),
-                                    onClick = onTelegramLoginClick,
+                                    text = stringResource(R.string.btn_link_account),
+                                    onClick = onLinkAccountClick,
                                     icon = TelegramPlaneIcon,
                                     iconContentDescription = stringResource(R.string.cd_telegram_icon),
                                     pulsing = true,
-                                    testTag = "telegram_login_button"
+                                    testTag = "link_account_button"
                                 )
 
                                 Spacer(modifier = Modifier.height(14.dp))
 
                                 Text(
-                                    text = stringResource(R.string.auth_required_hint),
+                                    text = stringResource(R.string.auth_link_hint),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = TextSecondary,
                                     textAlign = TextAlign.Center
@@ -201,7 +199,7 @@ fun AuthScreen(
 }
 
 /**
- * Векторная иконка Telegram (бумажный самолётик) для кнопки входа.
+ * Векторная иконка Telegram (бумажный самолётик).
  */
 val TelegramPlaneIcon: ImageVector by lazy {
     ImageVector.Builder(

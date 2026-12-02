@@ -1,181 +1,108 @@
 package com.example.viewmodel
 
 import android.app.Application
-import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
+import com.example.R
 import com.example.data.AuthPreferencesRepository
+import com.example.data.AuthStorage
+import com.example.data.LinkKeyParser
 import com.example.data.TelegramUser
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import org.json.JSONObject
-import java.util.UUID
+import java.security.SecureRandom
 
 /**
- * Единое состояние авторизации и сессии игрока HYPER WORLD (паттерн MVVM).
+ * Статус процесса привязки аккаунта.
+ */
+enum class LinkingStatus {
+    IDLE,
+    WAITING,
+    LINKED
+}
+
+/**
+ * Единое состояние авторизации и привязки аккаунта HYPER WORLD (паттерн MVVM).
  */
 data class AuthUiState(
     val user: TelegramUser? = null,
-    val isAutoLogin: Boolean = false,
     val showWelcomeAnimation: Boolean = false,
-    val botUsername: String = AuthPreferencesRepository.DEFAULT_BOT_USERNAME,
-    val pendingDeepLinkToken: String? = null,
-    val awaitingTelegramReturn: Boolean = false,
+    val linkingStatus: LinkingStatus = LinkingStatus.IDLE,
+    val linkingCode: String? = null,
+    val linkingUrl: String? = null,
     val errorMessage: String? = null
 )
 
-class AuthViewModel(application: Application) : AndroidViewModel(application) {
+class AuthViewModel(
+    application: Application,
+    private val repository: AuthStorage
+) : AndroidViewModel(application) {
 
-    private val repository = AuthPreferencesRepository(application)
+    constructor(application: Application) : this(application, AuthPreferencesRepository(application))
+
+    private val secureRandom = SecureRandom()
 
     private val _uiState = MutableStateFlow(AuthUiState())
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
 
     init {
-        // Проверяем сохранённую сессию при запуске: если пользователь уже входил,
-        // пропускаем Экран 1 (авторизация) и показываем приветствие -> Mini App
+        // Автологин: если сессия сохранена, сразу показываем экран приветствия -> меню
         val savedUser = repository.getSavedUser()
-        val savedBot = repository.getBotUsername()
         _uiState.value = AuthUiState(
             user = savedUser,
-            isAutoLogin = savedUser != null,
             showWelcomeAnimation = savedUser != null,
-            botUsername = savedBot
+            linkingStatus = if (savedUser != null) LinkingStatus.LINKED else LinkingStatus.IDLE
         )
     }
 
     /**
-     * Обновляет username Telegram-бота (без символа @).
+     * Генерирует код формата link_<12 hex>, переводит состояние в WAITING
+     * и возвращает URL для открытия Telegram-бота @HyperWorldGame_Bot.
      */
-    fun updateBotUsername(rawInput: String) {
-        val clean = rawInput.trim().removePrefix("@")
-        repository.saveBotUsername(clean)
-        _uiState.update { it.copy(botUsername = clean, errorMessage = null) }
-    }
-
-    /**
-     * Обрабатывает JSON-ответ официального Telegram Login Widget (Вариант А).
-     */
-    fun onTelegramWidgetSuccess(userJson: String) {
-        try {
-            val json = JSONObject(userJson)
-            val tgId = json.opt("id")?.toString()?.trim().orEmpty()
-            val firstName = json.optString("first_name").trim()
-            val lastName = json.optString("last_name").trim()
-            val username = json.optString("username").trim()
-            val photoUrl = json.optString("photo_url").trim()
-
-            val displayName = listOf(firstName, lastName)
-                .filter { it.isNotEmpty() }
-                .joinToString(" ")
-                .ifEmpty { username.ifEmpty { "Игрок #$tgId" } }
-
-            if (tgId.isEmpty()) {
-                _uiState.update {
-                    it.copy(errorMessage = "Не удалось получить Telegram ID из виджета.")
-                }
-                return
-            }
-
-            completeLogin(
-                TelegramUser(
-                    tgId = tgId,
-                    name = displayName,
-                    username = username,
-                    avatarUrl = photoUrl
-                )
-            )
-        } catch (e: Exception) {
-            _uiState.update {
-                it.copy(errorMessage = "Ошибка разбора ответа Telegram: ${e.localizedMessage}")
+    fun startLinking(): String {
+        val hexChars = "0123456789abcdef"
+        val randomHex = buildString(12) {
+            repeat(12) {
+                append(hexChars[secureRandom.nextInt(hexChars.length)])
             }
         }
-    }
+        val code = "link_$randomHex"
+        val url = "$BOT_BASE_URL?start=$code"
 
-    /**
-     * Формирует deep-link для авторизации через приложение Telegram (Вариант Б):
-     * https://t.me/<bot_username>?start=auth_<random>
-     */
-    fun buildDeepLinkUrl(botUsernameInput: String): String? {
-        val cleanBot = botUsernameInput.trim().removePrefix("@")
-        if (cleanBot.isEmpty()) {
-            _uiState.update {
-                it.copy(errorMessage = "Укажите username Telegram-бота для входа.")
-            }
-            return null
-        }
-
-        repository.saveBotUsername(cleanBot)
-        val token = "auth_${UUID.randomUUID().toString().replace("-", "").take(12)}"
         _uiState.update {
             it.copy(
-                botUsername = cleanBot,
-                pendingDeepLinkToken = token,
-                awaitingTelegramReturn = true,
+                linkingStatus = LinkingStatus.WAITING,
+                linkingCode = code,
+                linkingUrl = url,
                 errorMessage = null
             )
         }
-        return "https://t.me/$cleanBot?start=$token"
+        return url
     }
 
     /**
-     * Обрабатывает возврат в приложение по схеме hyperworld://auth?tg_id=...&name=...&avatar=...
+     * Разбирает ключ привязки формата HW1.<payload> и при успехе сохраняет сессию
+     * в EncryptedSharedPreferences.
      */
-    fun handleDeepLinkCallback(uri: Uri?) {
-        if (uri == null || uri.scheme != "hyperworld" || uri.host != "auth") return
-
-        val tgId = uri.getQueryParameter("tg_id")?.trim().orEmpty()
-        val name = uri.getQueryParameter("name")?.trim().orEmpty()
-        val username = uri.getQueryParameter("username")?.trim().orEmpty()
-        val avatar = uri.getQueryParameter("avatar")?.trim().orEmpty()
-
-        if (tgId.isNotEmpty()) {
-            completeLogin(
-                TelegramUser(
-                    tgId = tgId,
-                    name = name.ifEmpty { username.ifEmpty { "Игрок #$tgId" } },
-                    username = username,
-                    avatarUrl = avatar
+    fun submitKey(text: String) {
+        val parsedUser = LinkKeyParser.parse(text)
+        if (parsedUser == null) {
+            _uiState.update {
+                it.copy(
+                    errorMessage = getApplication<Application>()
+                        .getString(R.string.error_invalid_or_expired_key)
                 )
-            )
-        } else {
-            _uiState.update {
-                it.copy(errorMessage = "Callback от бота не содержит tg_id.")
-            }
-        }
-    }
-
-    /**
-     * Завершает подтверждение входа после возврата из Telegram (если бот выдал ID и имя вручную).
-     */
-    fun confirmManualBotReturn(tgIdInput: String, nameInput: String, avatarInput: String) {
-        val tgId = tgIdInput.trim()
-        val name = nameInput.trim()
-        if (tgId.isEmpty() || !tgId.all { it.isDigit() }) {
-            _uiState.update {
-                it.copy(errorMessage = "Введите корректный числовой Telegram ID.")
             }
             return
         }
-        completeLogin(
-            TelegramUser(
-                tgId = tgId,
-                name = name.ifEmpty { "Игрок #$tgId" },
-                username = "",
-                avatarUrl = avatarInput.trim()
-            )
-        )
-    }
 
-    private fun completeLogin(user: TelegramUser) {
-        repository.saveUser(user)
+        repository.saveUser(parsedUser)
         _uiState.update {
             it.copy(
-                user = user,
+                user = parsedUser,
                 showWelcomeAnimation = true,
-                pendingDeepLinkToken = null,
-                awaitingTelegramReturn = false,
+                linkingStatus = LinkingStatus.LINKED,
                 errorMessage = null
             )
         }
@@ -185,23 +112,23 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(showWelcomeAnimation = false) }
     }
 
+    fun showError(message: String) {
+        _uiState.update { it.copy(errorMessage = message) }
+    }
+
     fun clearError() {
         _uiState.update { it.copy(errorMessage = null) }
     }
 
-    fun cancelDeepLinkWaiting() {
-        _uiState.update { it.copy(awaitingTelegramReturn = false) }
-    }
-
+    /**
+     * Выход из аккаунта: очищает EncryptedSharedPreferences и возвращает на Экран 1.
+     */
     fun logout() {
         repository.clearUser()
-        _uiState.update {
-            AuthUiState(
-                user = null,
-                isAutoLogin = false,
-                showWelcomeAnimation = false,
-                botUsername = repository.getBotUsername()
-            )
-        }
+        _uiState.value = AuthUiState()
+    }
+
+    companion object {
+        const val BOT_BASE_URL = "https://t.me/HyperWorldGame_Bot"
     }
 }

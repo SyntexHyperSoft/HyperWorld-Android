@@ -3,28 +3,39 @@
     <string name="app_name">HyperWorld-AnimeCards</string>
     <string name="brand_title">HYPER WORLD</string>
     <string name="brand_subtitle">ANIME CARDS · SYNTAXHYPERSOFT</string>
-    <string name="version_label">REL 1.0.30-Small · FeGameX Ultimate G3</string>
-    <string name="btn_login_telegram">ВОЙТИ ЧЕРЕЗ TELEGRAM</string>
-    <string name="auth_required_hint">Вход в коллекцию карточек доступен только через Telegram</string>
-    <string name="tg_auth_title">АВТОРИЗАЦИЯ TELEGRAM</string>
-    <string name="tg_auth_subtitle">Выберите способ входа для домена tgcloud.ai</string>
-    <string name="tg_bot_username_label">Username Telegram-бота</string>
-    <string name="tg_bot_username_hint">Например: HyperWorldCardsBot</string>
-    <string name="tg_mode_widget">Виджет WebView</string>
-    <string name="tg_mode_deeplink">Приложение Telegram</string>
-    <string name="tg_open_widget">ОТКРЫТЬ TELEGRAM WIDGET</string>
-    <string name="tg_open_app">ОТКРЫТЬ В TELEGRAM</string>
-    <string name="tg_waiting_title">Ожидание подтверждения из Telegram</string>
-    <string name="tg_waiting_desc">Подтвердите вход в боте и вернитесь в приложение, либо введите данные подтверждения, выданные ботом.</string>
-    <string name="tg_confirm_button">ПОДТВЕРДИТЬ ВХОД</string>
+    <string name="version_label">REL 1.0.31-Link · FeGameX Ultimate G3</string>
+
+    <!-- Экран 1: Авторизация -->
+    <string name="btn_link_account">ПРИВЯЗАТЬ АККАУНТ</string>
+    <string name="auth_link_hint">Аккаунт привязывается один раз через Telegram</string>
+
+    <!-- Экран 2: Привязка аккаунта -->
+    <string name="link_screen_title">ПРИВЯЗКА АККАУНТА</string>
+    <string name="link_steps_text">1. Нажмите СТАРТ в открывшемся Telegram · 2. Нажмите кнопку «📋 Скопировать ключ привязки» · 3. Вернитесь сюда и вставьте ключ</string>
+    <string name="link_key_label">Ключ привязки (HW1.…)</string>
+    <string name="link_key_placeholder">Вставьте ключ, полученный от @HyperWorldGame_Bot</string>
+    <string name="btn_paste_and_login">ВСТАВИТЬ ИЗ БУФЕРА И ВОЙТИ</string>
+    <string name="btn_open_telegram_again">ОТКРЫТЬ TELEGRAM ЕЩЁ РАЗ</string>
+    <string name="error_invalid_or_expired_key">Неверный или устаревший ключ. Откройте Telegram заново и скопируйте ключ кнопкой в сообщении бота.</string>
+    <string name="error_telegram_not_found">Не удалось открыть Telegram или браузер для перехода к боту.</string>
+    <string name="error_clipboard_empty">Буфер обмена пуст. Скопируйте ключ кнопкой в сообщении бота или вставьте его в поле выше.</string>
+
+    <!-- Экран приветствия -->
     <string name="welcome_back_format">С возвращением, %1$s!</string>
-    <string name="welcome_subtitle">Синхронизация профиля и загрузка арены…</string>
+    <string name="welcome_subtitle">Синхронизация профиля HYPER WORLD…</string>
+
+    <!-- Экран меню -->
+    <string name="menu_play_local">ИГРАТЬ</string>
+    <string name="menu_play_cloud">ИГРАТЬ С ОБЛАЧНЫМ ПРОГРЕССОМ</string>
+    <string name="menu_change_account">СМЕНИТЬ АККАУНТ</string>
+
+    <!-- Экран 3: Mini App -->
     <string name="loading_hyperworld">ЗАГРУЗКА HYPERWORLD…</string>
     <string name="offline_message">НЕТ ИНТЕРНЕТА · ПРОВЕРЬ СОЕДИНЕНИЕ</string>
     <string name="btn_retry">ПОВТОРИТЬ</string>
     <string name="btn_back_menu">В МЕНЮ</string>
-    <string name="menu_launch_miniapp">ЗАПУСТИТЬ HYPERWORLD</string>
-    <string name="menu_logout">ВЫЙТИ ИЗ АККАУНТА</string>
+
+    <!-- Описания для доступности (TalkBack) -->
     <string name="cd_back">Назад</string>
     <string name="cd_telegram_icon">Иконка Telegram</string>
     <string name="cd_user_avatar">Аватар игрока</string>

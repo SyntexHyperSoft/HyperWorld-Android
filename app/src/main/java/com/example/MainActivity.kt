@@ -1,7 +1,10 @@
 package com.example
 
+import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -11,6 +14,7 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -18,8 +22,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.GameMenuScreen
+import com.example.ui.screens.LinkAccountScreen
 import com.example.ui.screens.MiniAppScreen
-import com.example.ui.screens.TelegramAuthScreen
 import com.example.ui.screens.WelcomeScreen
 import com.example.ui.theme.HyperWorldTheme
 import com.example.viewmodel.AuthViewModel
@@ -29,15 +33,15 @@ import com.example.viewmodel.AuthViewModel
  */
 object HyperWorldRoutes {
     const val AUTH = "auth"
-    const val TELEGRAM_AUTH = "telegram_auth"
+    const val LINK_ACCOUNT = "link_account"
     const val WELCOME = "welcome"
     const val MENU = "menu"
     const val MINI_APP = "mini_app"
 }
 
 /**
- * Единственная Activity приложения с edge-to-edge (Android 15+),
- * обработкой deep-link возвратов из Telegram и графом Navigation Compose.
+ * Единственная Activity приложения с edge-to-edge (Android 15+)
+ * и графом Navigation Compose для схемы привязки аккаунта через Telegram.
  */
 class MainActivity : ComponentActivity() {
 
@@ -52,19 +56,11 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
         )
 
-        authViewModel.handleDeepLinkCallback(intent?.data)
-
         setContent {
             HyperWorldTheme {
                 HyperWorldNavApp(authViewModel = authViewModel)
             }
         }
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        authViewModel.handleDeepLinkCallback(intent.data)
     }
 }
 
@@ -73,20 +69,22 @@ private fun HyperWorldNavApp(
     authViewModel: AuthViewModel,
     navController: NavHostController = rememberNavController()
 ) {
+    val context = LocalContext.current
     val uiState by authViewModel.uiState.collectAsStateWithLifecycle()
 
-    // Автологин при повторном запуске пропускает Экран 1 и сразу открывает приветствие
+    // Автологин при запуске: если сессия сохранена — сразу экран приветствия, затем меню
     val startDestination = if (uiState.user != null) {
         HyperWorldRoutes.WELCOME
     } else {
         HyperWorldRoutes.AUTH
     }
 
-    // Реагируем на завершение авторизации на Экране 2 -> переход на экран приветствия
+    // После успешной привязки ключа переходим на экран приветствия «С возвращением, {name}!»
     LaunchedEffect(uiState.user, uiState.showWelcomeAnimation) {
         val currentRoute = navController.currentDestination?.route
         if (uiState.user != null && uiState.showWelcomeAnimation &&
             currentRoute != HyperWorldRoutes.WELCOME &&
+            currentRoute != HyperWorldRoutes.MENU &&
             currentRoute != HyperWorldRoutes.MINI_APP
         ) {
             navController.navigate(HyperWorldRoutes.WELCOME) {
@@ -99,38 +97,47 @@ private fun HyperWorldNavApp(
         navController = navController,
         startDestination = startDestination
     ) {
-        // Экран 1 — Авторизация (показывается только при отсутствии сохранённой сессии)
+        // Экран 1 — Авторизация с единственной кнопкой «ПРИВЯЗАТЬ АККАУНТ»
         composable(HyperWorldRoutes.AUTH) {
             AuthScreen(
-                onTelegramLoginClick = {
-                    navController.navigate(HyperWorldRoutes.TELEGRAM_AUTH)
+                onLinkAccountClick = {
+                    val linkUrl = authViewModel.startLinking()
+                    navController.navigate(HyperWorldRoutes.LINK_ACCOUNT)
+                    openExternalUrl(context, linkUrl) {
+                        authViewModel.showError(context.getString(R.string.error_telegram_not_found))
+                    }
                 }
             )
         }
 
-        // Экран 2 — Регистрация и вход через Telegram (Widget WebView или Deep-link)
-        composable(HyperWorldRoutes.TELEGRAM_AUTH) {
-            TelegramAuthScreen(
+        // Экран 2 — Ожидание и вставка ключа привязки HW1.<payload>
+        composable(HyperWorldRoutes.LINK_ACCOUNT) {
+            LinkAccountScreen(
                 uiState = uiState,
-                onBotUsernameChanged = authViewModel::updateBotUsername,
-                onWidgetAuthSuccess = authViewModel::onTelegramWidgetSuccess,
-                onBuildDeepLink = authViewModel::buildDeepLinkUrl,
-                onConfirmManualReturn = authViewModel::confirmManualBotReturn,
-                onCancelWaiting = authViewModel::cancelDeepLinkWaiting,
+                onSubmitKey = authViewModel::submitKey,
+                onReopenTelegram = {
+                    val url = uiState.linkingUrl ?: authViewModel.startLinking()
+                    openExternalUrl(context, url) {
+                        authViewModel.showError(context.getString(R.string.error_telegram_not_found))
+                    }
+                },
                 onClearError = authViewModel::clearError,
-                onBack = { navController.popBackStack() }
+                onBack = {
+                    authViewModel.clearError()
+                    navController.popBackStack()
+                }
             )
         }
 
-        // Приветствие "С возвращением, {имя}!" перед входом в Mini App
+        // Приветствие «С возвращением, {name}!» с частицами -> переход в меню
         composable(HyperWorldRoutes.WELCOME) {
             val currentUser = uiState.user
             if (currentUser != null) {
                 WelcomeScreen(
                     user = currentUser,
-                    onContinueToGame = {
+                    onContinueToMenu = {
                         authViewModel.onWelcomeFinished()
-                        navController.navigate(HyperWorldRoutes.MINI_APP) {
+                        navController.navigate(HyperWorldRoutes.MENU) {
                             popUpTo(HyperWorldRoutes.WELCOME) { inclusive = true }
                         }
                     }
@@ -138,16 +145,19 @@ private fun HyperWorldNavApp(
             }
         }
 
-        // Игровое меню (возврат по кнопке «Назад» с первого экрана Mini App)
+        // Экран меню (после привязки, перед игрой)
         composable(HyperWorldRoutes.MENU) {
             val currentUser = uiState.user
             if (currentUser != null) {
                 GameMenuScreen(
                     user = currentUser,
-                    onLaunchMiniApp = {
+                    onPlayLocalMiniApp = {
                         navController.navigate(HyperWorldRoutes.MINI_APP)
                     },
-                    onLogout = {
+                    onPlayCloudTelegram = {
+                        openExternalUrl(context, AuthViewModel.BOT_BASE_URL) {}
+                    },
+                    onChangeAccount = {
                         authViewModel.logout()
                         navController.navigate(HyperWorldRoutes.AUTH) {
                             popUpTo(0) { inclusive = true }
@@ -157,7 +167,7 @@ private fun HyperWorldNavApp(
             }
         }
 
-        // Экран 3 — Полноэкранный Mini App HYPER WORLD
+        // Экран 3 — Полноэкранный Mini App HYPER WORLD в WebView
         composable(HyperWorldRoutes.MINI_APP) {
             MiniAppScreen(
                 onNavigateToMenu = {
@@ -167,5 +177,18 @@ private fun HyperWorldNavApp(
                 }
             )
         }
+    }
+}
+
+private fun openExternalUrl(
+    context: Context,
+    url: String,
+    onNotFound: () -> Unit
+) {
+    try {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+        context.startActivity(intent)
+    } catch (_: ActivityNotFoundException) {
+        onNotFound()
     }
 }
