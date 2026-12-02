@@ -6,7 +6,8 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.graphics.Bitmap
-import android.net.Uri
+import android.os.Build
+import android.view.Display
 import android.view.View
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -75,29 +76,38 @@ import com.example.ui.theme.TextSecondary
 const val HYPERWORLD_MINI_APP_URL = "https://app9262843643.tgcloud.ai/"
 
 /**
- * Конфигуратор WebView для полноэкранного запуска Mini App HYPER WORLD
- * с аппаратным GPU-ускорением, кешированием статики и поддержкой медиа без жестов.
+ * Конфигуратор WebView для полноэкранного запуска Mini App HYPER WORLD:
+ * - LAYER_TYPE_NONE (окно уже аппаратно ускорено; исключает лишний offscreen-буфер и копирование кадров);
+ * - приоритет процесса рендеринга RENDERER_PRIORITY_IMPORTANT;
+ * - строгий HTTPS (MIXED_CONTENT_NEVER_ALLOW) и отключённый доступ к файлам (allowFileAccess = false);
+ * - кеширование статики и поддержка медиа без жестов.
  */
 object HyperWorldWebViewConfig {
 
     @SuppressLint("SetJavaScriptEnabled")
     fun applySettings(webView: WebView, offlineFallback: Boolean = false) {
-        // Включаем аппаратный слой рендеринга (GPU: Vulkan / OpenGL ES на Android 10+)
-        webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        // LAYER_TYPE_NONE: при hardwareAccelerated="true" у Activity WebView уже рендерится на GPU
+        // без создания лишнего offscreen-слоя и потерь FPS
+        webView.setLayerType(View.LAYER_TYPE_NONE, null)
         webView.setBackgroundColor(0xFF05070F.toInt())
+
+        // Запрещаем системе снижать приоритет / выгружать процесс рендеринга WebView
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
+        }
 
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
             mediaPlaybackRequiresUserGesture = false
             databaseEnabled = true
-            allowFileAccess = true
+            allowFileAccess = false
             useWideViewPort = true
             loadWithOverviewMode = true
             setSupportZoom(false)
             builtInZoomControls = false
             displayZoomControls = false
-            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
 
             // При сетевой ошибке используем кешированную статику (LOAD_CACHE_ELSE_NETWORK)
             cacheMode = if (offlineFallback) {
@@ -107,11 +117,67 @@ object HyperWorldWebViewConfig {
             }
         }
     }
+
+    /**
+     * Запрашивает максимальную частоту обновления дисплея (120 Гц / 144 Гц и т.д.)
+     * для разблокировки FPS выше 60 Гц в WebView на Xiaomi/Samsung/Realme и Android 15+.
+     */
+    fun applyMaxDisplayRefreshRate(activity: Activity, targetView: View? = null): Float {
+        val window = activity.window ?: return 60f
+        val display: Display? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            activity.display
+        } else {
+            @Suppress("DEPRECATION")
+            activity.windowManager.defaultDisplay
+        }
+
+        val currentMode = display?.mode
+        val supportedModes = display?.supportedModes
+        val bestMode = if (currentMode != null && supportedModes != null) {
+            supportedModes
+                .filter {
+                    it.physicalWidth == currentMode.physicalWidth &&
+                        it.physicalHeight == currentMode.physicalHeight
+                }
+                .maxByOrNull { it.refreshRate }
+                ?: supportedModes.maxByOrNull { it.refreshRate }
+        } else {
+            null
+        }
+
+        val maxHz = bestMode?.refreshRate ?: 120f
+        window.attributes = window.attributes.apply {
+            if (bestMode != null) {
+                preferredDisplayModeId = bestMode.modeId
+            }
+            preferredRefreshRate = maxHz
+        }
+
+        // На Android 15+ дополнительно запрашиваем повышенную частоту кадров на уровне View
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM && targetView != null) {
+            targetView.requestedFrameRate = maxHz
+        }
+        return maxHz
+    }
+
+    /**
+     * Сбрасывает принудительный режим частоты кадров при выходе из Mini App.
+     */
+    fun restoreDefaultRefreshRate(activity: Activity, targetView: View? = null) {
+        val window = activity.window ?: return
+        window.attributes = window.attributes.apply {
+            preferredDisplayModeId = 0
+            preferredRefreshRate = 0f
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM && targetView != null) {
+            targetView.requestedFrameRate = View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT
+        }
+    }
 }
 
 /**
  * Экран 3 — Полноэкранный Mini App https://app9262843643.tgcloud.ai/
- * с immersive sticky режимом, кешированием и стилизованными экранами загрузки / офлайна.
+ * с immersive sticky режимом, максимальной частотой дисплея (120 Гц+), кешированием и экранами загрузки/офлайна.
  */
 @Composable
 fun MiniAppScreen(
@@ -127,16 +193,23 @@ fun MiniAppScreen(
     var isOfflineError by remember { mutableStateOf(false) }
     var triedCacheFallback by remember { mutableStateOf(false) }
 
-    // Включаем immersive sticky режим (скрываем статус-бар и навигацию) на время игры
+    // Включаем immersive sticky режим и максимальную частоту обновления экрана (120Hz+) на время игры
     DisposableEffect(view) {
-        val window = context.findActivity()?.window
+        val activity = context.findActivity()
+        val window = activity?.window
         val controller = window?.let { WindowInsetsControllerCompat(it, view) }
         controller?.apply {
             hide(WindowInsetsCompat.Type.systemBars())
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
+        if (activity != null) {
+            HyperWorldWebViewConfig.applyMaxDisplayRefreshRate(activity, view)
+        }
         onDispose {
             controller?.show(WindowInsetsCompat.Type.systemBars())
+            if (activity != null) {
+                HyperWorldWebViewConfig.restoreDefaultRefreshRate(activity, webViewRef ?: view)
+            }
         }
     }
 
@@ -164,6 +237,9 @@ fun MiniAppScreen(
                 WebView(ctx).apply {
                     webViewRef = this
                     HyperWorldWebViewConfig.applySettings(this, offlineFallback = false)
+                    context.findActivity()?.let { activity ->
+                        HyperWorldWebViewConfig.applyMaxDisplayRefreshRate(activity, this)
+                    }
 
                     webChromeClient = object : WebChromeClient() {
                         override fun onProgressChanged(view: WebView?, newProgress: Int) {

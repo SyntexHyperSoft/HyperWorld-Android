@@ -531,10 +531,13 @@ private fun TelegramWidgetDialog(
                         modifier = Modifier.fillMaxSize(),
                         factory = { ctx ->
                             WebView(ctx).apply {
+                                setLayerType(android.view.View.LAYER_TYPE_NONE, null)
                                 setBackgroundColor(0xFF05070F.toInt())
                                 settings.apply {
                                     javaScriptEnabled = true
                                     domStorageEnabled = true
+                                    allowFileAccess = false
+                                    mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                                     javaScriptCanOpenWindowsAutomatically = true
                                     setSupportMultipleWindows(true)
                                     cacheMode = WebSettings.LOAD_DEFAULT

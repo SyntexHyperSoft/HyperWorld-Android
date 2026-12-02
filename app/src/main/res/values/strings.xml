@@ -3,7 +3,7 @@
     <string name="app_name">HyperWorld-AnimeCards</string>
     <string name="brand_title">HYPER WORLD</string>
     <string name="brand_subtitle">ANIME CARDS · SYNTAXHYPERSOFT</string>
-    <string name="version_label">REL 1.0.29-Hotfix · FeGameX Ultimate G3</string>
+    <string name="version_label">REL 1.0.30-Small · FeGameX Ultimate G3</string>
     <string name="btn_login_telegram">ВОЙТИ ЧЕРЕЗ TELEGRAM</string>
     <string name="auth_required_hint">Вход в коллекцию карточек доступен только через Telegram</string>
     <string name="tg_auth_title">АВТОРИЗАЦИЯ TELEGRAM</string>
